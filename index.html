@@ -1,0 +1,1274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ThermoTrainLab — Stochastic Thermodynamics of Neural Network Training</title>
+<meta name="description" content="Interactive simulator exploring the deep connection between SGD, free energy minimization, entropy production, and Landauer's principle in neural network training.">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0a0a0f;--bg2:#12121a;--bg3:#1a1a28;--bg4:#222235;
+  --text:#e8e8f0;--text2:#a0a0b8;--text3:#707088;
+  --accent:#ff6b35;--accent2:#ff9a5c;--accent3:#ffd4a8;
+  --blue:#4a90d9;--blue2:#6cb0ff;--cyan:#00d4aa;--cyan2:#40ffcc;
+  --purple:#8b5cf6;--purple2:#a78bfa;
+  --red:#ef4444;--green:#22c55e;--yellow:#eab308;
+  --border:#2a2a40;
+  --glow:0 0 20px rgba(255,107,53,0.3);
+  --font:'Segoe UI',system-ui,-apple-system,sans-serif;
+  --mono:'Cascadia Code','Fira Code',monospace;
+}
+html{scroll-behavior:smooth}
+body{font-family:var(--font);background:var(--bg);color:var(--text);line-height:1.6;overflow-x:hidden}
+a{color:var(--accent);text-decoration:none}
+a:hover{color:var(--accent2)}
+
+/* HEADER */
+.hero{
+  min-height:100vh;display:flex;flex-direction:column;justify-content:center;align-items:center;
+  background:radial-gradient(ellipse at 50% 50%,rgba(255,107,53,0.08) 0%,transparent 60%),
+             radial-gradient(ellipse at 20% 80%,rgba(74,144,217,0.06) 0%,transparent 50%),
+             var(--bg);
+  text-align:center;padding:2rem;position:relative;overflow:hidden
+}
+.hero::before{
+  content:'';position:absolute;top:0;left:0;right:0;bottom:0;
+  background:url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.02'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+  opacity:0.5;z-index:0
+}
+.hero-content{position:relative;z-index:1;max-width:900px}
+.hero h1{
+  font-size:clamp(2.5rem,6vw,4.5rem);font-weight:800;
+  background:linear-gradient(135deg,var(--accent),var(--accent2),var(--yellow));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  margin-bottom:0.5rem;letter-spacing:-0.02em
+}
+.hero .subtitle{font-size:clamp(1rem,2.5vw,1.4rem);color:var(--text2);max-width:700px;margin:0 auto 2rem}
+.hero .tagline{
+  display:inline-block;padding:0.4rem 1.2rem;border-radius:100px;
+  background:rgba(255,107,53,0.1);border:1px solid rgba(255,107,53,0.3);
+  color:var(--accent2);font-size:0.85rem;font-weight:600;margin-bottom:1.5rem;
+  letter-spacing:0.05em;text-transform:uppercase
+}
+.hero-stats{display:flex;gap:2rem;justify-content:center;flex-wrap:wrap;margin-top:2rem}
+.hero-stat{text-align:center}
+.hero-stat .val{font-size:2rem;font-weight:800;color:var(--accent)}
+.hero-stat .lbl{font-size:0.75rem;color:var(--text3);text-transform:uppercase;letter-spacing:0.1em}
+
+/* NAV */
+nav{
+  position:sticky;top:0;z-index:100;
+  background:rgba(10,10,15,0.9);backdrop-filter:blur(20px);
+  border-bottom:1px solid var(--border);padding:0.8rem 2rem
+}
+nav .inner{display:flex;align-items:center;justify-content:space-between;max-width:1400px;margin:0 auto}
+nav .logo{font-weight:800;font-size:1.1rem;color:var(--accent)}
+nav .links{display:flex;gap:1.5rem;flex-wrap:wrap}
+nav .links a{color:var(--text2);font-size:0.85rem;font-weight:500;transition:color .2s}
+nav .links a:hover{color:var(--accent)}
+
+/* SECTIONS */
+.section{padding:4rem 2rem;max-width:1400px;margin:0 auto}
+.section-header{text-align:center;margin-bottom:3rem}
+.section-header h2{
+  font-size:2rem;font-weight:800;margin-bottom:0.5rem;
+  background:linear-gradient(135deg,var(--text),var(--text2));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent
+}
+.section-header p{color:var(--text2);max-width:600px;margin:0 auto;font-size:0.95rem}
+.section-divider{
+  height:1px;background:linear-gradient(90deg,transparent,var(--border),transparent);
+  margin:0 auto;max-width:1400px
+}
+
+/* CARDS */
+.card{
+  background:var(--bg2);border:1px solid var(--border);border-radius:16px;
+  padding:1.5rem;transition:all .3s
+}
+.card:hover{border-color:rgba(255,107,53,0.3);box-shadow:var(--glow)}
+.card h3{font-size:1.1rem;font-weight:700;margin-bottom:0.5rem;color:var(--text)}
+.card p{color:var(--text2);font-size:0.9rem}
+
+/* SIMULATION CONTAINERS */
+.sim-container{
+  background:var(--bg2);border:1px solid var(--border);border-radius:16px;
+  overflow:hidden;margin-bottom:2rem
+}
+.sim-header{
+  padding:1rem 1.5rem;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem
+}
+.sim-header h3{font-size:1rem;font-weight:700}
+.sim-header .badge{
+  padding:0.2rem 0.6rem;border-radius:100px;font-size:0.7rem;font-weight:600;
+  background:rgba(255,107,53,0.15);color:var(--accent);text-transform:uppercase;letter-spacing:0.05em
+}
+.sim-body{padding:1.5rem;position:relative}
+.sim-canvas-wrap{position:relative;width:100%;background:var(--bg);border-radius:8px;overflow:hidden}
+canvas{display:block;width:100%;height:auto}
+
+/* CONTROLS */
+.controls{display:flex;gap:1rem;flex-wrap:wrap;margin-top:1rem;align-items:center}
+.control-group{display:flex;flex-direction:column;gap:0.3rem}
+.control-group label{font-size:0.75rem;color:var(--text3);text-transform:uppercase;letter-spacing:0.05em;font-weight:600}
+.control-group input[type="range"]{
+  -webkit-appearance:none;width:140px;height:4px;border-radius:2px;
+  background:var(--bg4);outline:none
+}
+.control-group input[type="range"]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:14px;height:14px;border-radius:50%;
+  background:var(--accent);cursor:pointer;border:2px solid var(--bg)
+}
+.control-group .val-display{font-size:0.8rem;color:var(--accent);font-family:var(--mono);font-weight:600}
+.btn{
+  padding:0.5rem 1.2rem;border-radius:8px;border:1px solid var(--border);
+  background:var(--bg3);color:var(--text);font-size:0.8rem;font-weight:600;
+  cursor:pointer;transition:all .2s;font-family:var(--font)
+}
+.btn:hover{background:var(--bg4);border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.btn.primary:hover{background:var(--accent2)}
+.btn.small{padding:0.3rem 0.8rem;font-size:0.75rem}
+
+/* METRICS PANEL */
+.metrics{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:0.8rem;
+  margin-top:1rem
+}
+.metric{
+  background:var(--bg);border:1px solid var(--border);border-radius:8px;
+  padding:0.6rem 0.8rem;text-align:center
+}
+.metric .m-val{font-size:1.1rem;font-weight:800;font-family:var(--mono);color:var(--accent)}
+.metric .m-lbl{font-size:0.65rem;color:var(--text3);text-transform:uppercase;letter-spacing:0.05em;margin-top:0.1rem}
+
+/* THEORY BOX */
+.theory-box{
+  background:var(--bg);border:1px solid var(--border);border-radius:12px;
+  padding:1.2rem;margin-top:1rem
+}
+.theory-box h4{font-size:0.85rem;color:var(--cyan);font-weight:700;margin-bottom:0.5rem;display:flex;align-items:center;gap:0.5rem}
+.theory-box p{font-size:0.85rem;color:var(--text2);line-height:1.7}
+.theory-box .eq{
+  font-family:var(--mono);color:var(--yellow);font-size:0.9rem;
+  background:rgba(234,179,8,0.1);padding:0.3rem 0.6rem;border-radius:4px;
+  display:inline-block;margin:0.3rem 0
+}
+
+/* GRID LAYOUTS */
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem}
+.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:1.5rem}
+@media(max-width:900px){.grid-2,.grid-3{grid-template-columns:1fr}}
+
+/* FOOTER */
+footer{
+  text-align:center;padding:3rem 2rem;border-top:1px solid var(--border);
+  color:var(--text3);font-size:0.8rem
+}
+footer a{color:var(--accent)}
+
+/* SCROLL ANIMATIONS */
+.fade-in{opacity:0;transform:translateY(20px);transition:all 0.6s ease}
+.fade-in.visible{opacity:1;transform:translateY(0)}
+
+/* TOOLTIP */
+.tooltip{
+  position:absolute;background:var(--bg3);border:1px solid var(--border);
+  border-radius:8px;padding:0.5rem 0.8rem;font-size:0.75rem;color:var(--text);
+  pointer-events:none;z-index:50;white-space:nowrap;display:none
+}
+</style>
+</head>
+<body>
+
+<!-- HERO -->
+<section class="hero" id="top">
+<div class="hero-content">
+  <div class="tagline">Interactive Simulator &bull; June 2026</div>
+  <h1>ThermoTrainLab</h1>
+  <p class="subtitle">
+    Explore the deep physics connecting stochastic gradient descent, 
+    free energy minimization, entropy production, and the thermodynamic 
+    cost of machine learning.
+  </p>
+  <div class="hero-stats">
+    <div class="hero-stat"><div class="val">5</div><div class="lbl">Simulations</div></div>
+    <div class="hero-stat"><div class="val">F=U−TS</div><div class="lbl">Core Equation</div></div>
+    <div class="hero-stat"><div class="val">10⁴×</div><div class="lbl">Efficiency Promise</div></div>
+  </div>
+</div>
+</section>
+
+<!-- NAV -->
+<nav>
+<div class="inner">
+  <div class="logo">⚡ ThermoTrainLab</div>
+  <div class="links">
+    <a href="#sim1">Free Energy</a>
+    <a href="#sim2">Entropy Production</a>
+    <a href="#sim3">Landauer Bound</a>
+    <a href="#sim4">Boltzmann Sampling</a>
+    <a href="#sim5">Thermo vs Digital</a>
+    <a href="#theory">Theory</a>
+  </div>
+</div>
+</nav>
+
+<!-- SIM 1: SGD as Free Energy Minimization -->
+<div class="section-divider"></div>
+<section class="section fade-in" id="sim1">
+<div class="section-header">
+  <h2>1. SGD as Free Energy Minimization</h2>
+  <p>Watch SGD minimize F = U − TS: a balance between loss (internal energy) and weight entropy, with learning rate as temperature.</p>
+</div>
+
+<div class="sim-container">
+  <div class="sim-header">
+    <h3>Free Energy Landscape</h3>
+    <span class="badge">Live Simulation</span>
+  </div>
+  <div class="sim-body">
+    <div class="sim-canvas-wrap">
+      <canvas id="canvas1" width="900" height="450"></canvas>
+    </div>
+    <div class="controls">
+      <div class="control-group">
+        <label>Learning Rate (Temperature T)</label>
+        <input type="range" id="lr1" min="0.01" max="2" step="0.01" value="0.5">
+        <span class="val-display" id="lr1-val">T = 0.50</span>
+      </div>
+      <div class="control-group">
+        <label>Batch Size (Noise Scale)</label>
+        <input type="range" id="bs1" min="1" max="128" step="1" value="32">
+        <span class="val-display" id="bs1-val">B = 32</span>
+      </div>
+      <div class="control-group">
+        <label>Loss Landscape</label>
+        <select id="landscape1" class="btn small">
+          <option value="doublewell">Double Well</option>
+          <option value="rugged">Rugged (Many Minima)</option>
+          <option value="flatbottom">Flat Bottom Valley</option>
+        </select>
+      </div>
+      <button class="btn primary" id="reset1">Reset</button>
+      <button class="btn" id="pause1">Pause</button>
+    </div>
+    <div class="metrics" id="metrics1">
+      <div class="metric"><div class="m-val" id="m1-F">0.00</div><div class="m-lbl">Free Energy F</div></div>
+      <div class="metric"><div class="m-val" id="m1-U">0.00</div><div class="m-lbl">Loss U</div></div>
+      <div class="metric"><div class="m-val" id="m1-TS">0.00</div><div class="m-lbl">Entropy −TS</div></div>
+      <div class="metric"><div class="m-val" id="m1-step">0</div><div class="m-lbl">SGD Step</div></div>
+    </div>
+    <div class="theory-box">
+      <h4>📐 The Thermodynamic View of SGD</h4>
+      <p>
+        SGD implicitly minimizes a <strong>free energy functional</strong>:
+        <span class="eq">F = U − T·S</span> where <strong>U</strong> is the training loss (internal energy), 
+        <strong>S</strong> is the entropy of the weight distribution, and <strong>T</strong> is an effective temperature 
+        set by the learning rate (η) and batch size (B): <span class="eq">T ∝ η/B</span>.
+        High temperature → SGD explores broadly (high entropy). Low temperature → SGD converges sharply (low entropy).
+        This explains why high learning rates find flat minima with better generalization — they maximize entropy!
+      </p>
+    </div>
+  </div>
+</div>
+</section>
+
+<!-- SIM 2: Entropy Production During Training -->
+<div class="section-divider"></div>
+<section class="section fade-in" id="sim2">
+<div class="section-header">
+  <h2>2. Entropy Production During Training</h2>
+  <p>Visualize how irreversibility accumulates during gradient descent — training is a non-equilibrium thermodynamic process.</p>
+</div>
+
+<div class="sim-container">
+  <div class="sim-header">
+    <h3>Entropy Production & Jarzynski Equality</h3>
+    <span class="badge">Live Simulation</span>
+  </div>
+  <div class="sim-body">
+    <div class="sim-canvas-wrap">
+      <canvas id="canvas2" width="900" height="400"></canvas>
+    </div>
+    <div class="controls">
+      <div class="control-group">
+        <label>Training Speed</label>
+        <input type="range" id="speed2" min="0.1" max="5" step="0.1" value="1">
+        <span class="val-display" id="speed2-val">1.0×</span>
+      </div>
+      <div class="control-group">
+        <label>Dissipation Rate</label>
+        <input type="range" id="diss2" min="0.01" max="1" step="0.01" value="0.3">
+        <span class="val-display" id="diss2-val">γ = 0.30</span>
+      </div>
+      <button class="btn primary" id="reset2">Reset</button>
+    </div>
+    <div class="metrics">
+      <div class="metric"><div class="m-val" id="m2-Stot">0.00</div><div class="m-lbl">Total Σ_prod</div></div>
+      <div class="metric"><div class="m-val" id="m2-Ssys">0.00</div><div class="m-lbl">ΔS_system</div></div>
+      <div class="metric"><div class="m-val" id="m2-Senv">0.00</div><div class="m-lbl">ΔS_environ</div></div>
+      <div class="metric"><div class="m-val" id="m2-work">0.00</div><div class="m-lbl">Work W</div></div>
+      <div class="metric"><div class="m-val" id="m2-heat">0.00</div><div class="m-lbl">Heat Q</div></div>
+    </div>
+    <div class="theory-box">
+      <h4>📐 Entropy Production & The Arrow of Training</h4>
+      <p>
+        The <strong>second law</strong> mandates: <span class="eq">Σ_prod = ΔS_sys + ΔS_env ≥ 0</span>.
+        Training dissipates energy as heat into the environment (GPU thermals!). The <strong>Jarzynski equality</strong>
+        <span class="eq">⟨e^{−W/kT}⟩ = e^{−ΔF/kT}</span> connects non-equilibrium work to equilibrium free energy differences,
+        bounding the minimum energy cost of driving a network from random initialization to a trained state. 
+        Faster training ≈ more entropy production ≈ more wasted energy.
+      </p>
+    </div>
+  </div>
+</div>
+</section>
+
+<!-- SIM 3: Landauer's Bound -->
+<div class="section-divider"></div>
+<section class="section fade-in" id="sim3">
+<div class="section-header">
+  <h2>3. Landauer's Principle for Weight Updates</h2>
+  <p>Every bit of information erased during training has a minimum thermodynamic energy cost: kT·ln(2).</p>
+</div>
+
+<div class="sim-container">
+  <div class="sim-header">
+    <h3>Information Erasure Cost per Layer</h3>
+    <span class="badge">Live Simulation</span>
+  </div>
+  <div class="sim-body">
+    <div class="sim-canvas-wrap">
+      <canvas id="canvas3" width="900" height="400"></canvas>
+    </div>
+    <div class="controls">
+      <div class="control-group">
+        <label>Network Depth</label>
+        <input type="range" id="depth3" min="2" max="24" step="1" value="8">
+        <span class="val-display" id="depth3-val">8 layers</span>
+      </div>
+      <div class="control-group">
+        <label>Parameters per Layer</label>
+        <input type="range" id="params3" min="100" max="10000" step="100" value="1000">
+        <span class="val-display" id="params3-val">1000</span>
+      </div>
+      <div class="control-group">
+        <label>Bits per Weight</label>
+        <input type="range" id="bits3" min="1" max="32" step="1" value="16">
+        <span class="val-display" id="bits3-val">16-bit</span>
+      </div>
+      <button class="btn primary" id="reset3">Reset</button>
+    </div>
+    <div class="metrics">
+      <div class="metric"><div class="m-val" id="m3-Emin">0.00</div><div class="m-lbl">E_min (nJ/step)</div></div>
+      <div class="metric"><div class="m-val" id="m3-Eactual">0.00</div><div class="m-lbl">E_actual (µJ)</div></div>
+      <div class="metric"><div class="m-val" id="m3-ratio">0</div><div class="m-lbl">Inefficiency ×</div></div>
+      <div class="metric"><div class="m-val" id="m3-bits">0</div><div class="m-lbl">Bits Erased</div></div>
+    </div>
+    <div class="theory-box">
+      <h4>📐 Landauer's Principle</h4>
+      <p>
+        Erasing one bit of information requires at least <span class="eq">E_min = kT·ln(2) ≈ 2.87×10⁻²¹ J</span> 
+        at room temperature. Each weight update in SGD erases information about the previous weight state. 
+        Modern GPUs operate at roughly <strong>10⁶ - 10⁹ ×</strong> above the Landauer limit. 
+        <strong>Thermodynamic computing</strong> (Extropic, Normal Computing) aims to approach this bound by 
+        harnessing thermal noise as a computational resource instead of fighting it.
+      </p>
+    </div>
+  </div>
+</div>
+</section>
+
+<!-- SIM 4: Boltzmann Machine Sampling -->
+<div class="section-divider"></div>
+<section class="section fade-in" id="sim4">
+<div class="section-header">
+  <h2>4. Thermodynamic Sampling: p-Bits in Action</h2>
+  <p>See how probabilistic bits (p-bits) sample from a Boltzmann distribution — the core of thermodynamic AI hardware.</p>
+</div>
+
+<div class="sim-container">
+  <div class="sim-header">
+    <h3>Boltzmann Machine Energy Landscape</h3>
+    <span class="badge">Live Simulation</span>
+  </div>
+  <div class="sim-body">
+    <div class="sim-canvas-wrap">
+      <canvas id="canvas4" width="900" height="450"></canvas>
+    </div>
+    <div class="controls">
+      <div class="control-group">
+        <label>Temperature</label>
+        <input type="range" id="temp4" min="0.1" max="10" step="0.1" value="2">
+        <span class="val-display" id="temp4-val">T = 2.0</span>
+      </div>
+      <div class="control-group">
+        <label>Grid Size</label>
+        <input type="range" id="grid4" min="8" max="32" step="2" value="16">
+        <span class="val-display" id="grid4-val">16 × 16</span>
+      </div>
+      <div class="control-group">
+        <label>Coupling (J)</label>
+        <input type="range" id="coupling4" min="0.1" max="3" step="0.1" value="1">
+        <span class="val-display" id="coupling4-val">J = 1.0</span>
+      </div>
+      <button class="btn primary" id="reset4">Reset</button>
+      <button class="btn" id="pause4">Pause</button>
+    </div>
+    <div class="metrics">
+      <div class="metric"><div class="m-val" id="m4-E">0.00</div><div class="m-lbl">Energy</div></div>
+      <div class="metric"><div class="m-val" id="m4-M">0.00</div><div class="m-lbl">Magnetization</div></div>
+      <div class="metric"><div class="m-val" id="m4-accept">0%</div><div class="m-lbl">Accept Rate</div></div>
+      <div class="metric"><div class="m-val" id="m4-flips">0</div><div class="m-lbl">Spin Flips</div></div>
+    </div>
+    <div class="theory-box">
+      <h4>📐 Thermodynamic Sampling Units (TSUs)</h4>
+      <p>
+        Extropic's thermodynamic chips use <strong>probabilistic bits (p-bits)</strong> that naturally fluctuate 
+        between 0 and 1. Instead of fighting thermal noise (as digital chips do), TSUs <em>harness</em> it 
+        to perform native Boltzmann sampling: <span class="eq">P(state) ∝ e^{−E(state)/kT}</span>. 
+        This Ising model simulation shows how thermal fluctuations explore the energy landscape. 
+        Below the critical temperature T_c ≈ 2.27J, the system spontaneously orders — analogous to 
+        how a neural network "crystallizes" into a solution during training.
+      </p>
+    </div>
+  </div>
+</div>
+</section>
+
+<!-- SIM 5: Thermodynamic vs Digital -->
+<div class="section-divider"></div>
+<section class="section fade-in" id="sim5">
+<div class="section-header">
+  <h2>5. Thermodynamic vs Digital: Energy Race</h2>
+  <p>Compare the energy cost of inference on a GPU vs a thermodynamic chip across model sizes.</p>
+</div>
+
+<div class="sim-container">
+  <div class="sim-header">
+    <h3>Energy Efficiency Comparison</h3>
+    <span class="badge">Interactive Chart</span>
+  </div>
+  <div class="sim-body">
+    <div class="sim-canvas-wrap">
+      <canvas id="canvas5" width="900" height="450"></canvas>
+    </div>
+    <div class="controls">
+      <div class="control-group">
+        <label>Model Size (Parameters)</label>
+        <input type="range" id="size5" min="6" max="13" step="0.1" value="9">
+        <span class="val-display" id="size5-val">10⁹ (1B)</span>
+      </div>
+      <div class="control-group">
+        <label>GPU Efficiency Factor</label>
+        <input type="range" id="gpueff5" min="1" max="100" step="1" value="10">
+        <span class="val-display" id="gpueff5-val">10× from Landauer</span>
+      </div>
+      <div class="control-group">
+        <label>TSU Efficiency Factor</label>
+        <input type="range" id="tsueff5" min="1" max="10" step="0.1" value="2">
+        <span class="val-display" id="tsueff5-val">2× from Landauer</span>
+      </div>
+    </div>
+    <div class="metrics">
+      <div class="metric"><div class="m-val" id="m5-gpu">0</div><div class="m-lbl">GPU (Watts)</div></div>
+      <div class="metric"><div class="m-val" id="m5-tsu">0</div><div class="m-lbl">TSU (Watts)</div></div>
+      <div class="metric"><div class="m-val" id="m5-saving">0×</div><div class="m-lbl">Energy Saving</div></div>
+      <div class="metric"><div class="m-val" id="m5-landauer">0</div><div class="m-lbl">Landauer Limit (nW)</div></div>
+    </div>
+    <div class="theory-box">
+      <h4>📐 The 10,000× Promise</h4>
+      <p>
+        Modern GPUs operate at <strong>~10⁶ to 10⁹×</strong> above the Landauer limit for each logic operation. 
+        Thermodynamic chips from <strong>Extropic</strong> and <strong>Normal Computing</strong> aim to close this gap 
+        by performing computation <em>with</em> thermal physics rather than against it. 
+        For probabilistic AI workloads (sampling, diffusion models, Bayesian inference), 
+        thermodynamic hardware could achieve <span class="eq">10²× to 10⁴×</span> energy savings 
+        because it performs native stochastic operations that GPUs must simulate at enormous cost.
+      </p>
+    </div>
+  </div>
+</div>
+</section>
+
+<!-- THEORY SECTION -->
+<div class="section-divider"></div>
+<section class="section fade-in" id="theory">
+<div class="section-header">
+  <h2>The Physics of Learning</h2>
+  <p>Key equations connecting thermodynamics and machine learning.</p>
+</div>
+
+<div class="grid-3">
+  <div class="card">
+    <h3>🔥 Free Energy Principle</h3>
+    <p>SGD minimizes: <span class="eq">F = ⟨L(θ)⟩ − T · H(q(θ))</span> where L is loss, H is weight entropy, and T = η/B is effective temperature. Flat minima have higher entropy and thus lower free energy.</p>
+  </div>
+  <div class="card">
+    <h3>⚡ Fluctuation Theorem</h3>
+    <p><span class="eq">P(Σ=+σ) / P(Σ=−σ) = e^σ</span> — The probability of observing entropy-producing trajectories exponentially dominates entropy-consuming ones. Training is irreversible.</p>
+  </div>
+  <div class="card">
+    <h3>🧊 Landauer's Bound</h3>
+    <p><span class="eq">E ≥ kT·ln(2) per bit</span> — Every weight update that erases information must dissipate at least 2.87 × 10⁻²¹ J at 300K. GPUs waste ~10⁶× this amount.</p>
+  </div>
+  <div class="card">
+    <h3>🌡️ Crooks Relation</h3>
+    <p><span class="eq">P_F(W) / P_R(-W) = e^{(W-ΔF)/kT}</span> — Connects forward (training) and reverse (unlearning) work distributions. Explains why training is easy but unlearning is hard.</p>
+  </div>
+  <div class="card">
+    <h3>🎲 Boltzmann Sampling</h3>
+    <p><span class="eq">P(x) = e^{-E(x)/kT} / Z</span> — Thermodynamic hardware samples this distribution natively via thermal fluctuations, what GPUs simulate with expensive MCMC chains.</p>
+  </div>
+  <div class="card">
+    <h3>🔄 Second Law of Training</h3>
+    <p><span class="eq">⟨W⟩ ≥ ΔF</span> — Average work done during training always exceeds the free energy change. The gap is dissipated as heat. Slower training → less waste → better efficiency.</p>
+  </div>
+</div>
+</section>
+
+<!-- REFERENCES -->
+<div class="section-divider"></div>
+<section class="section fade-in" id="refs">
+<div class="section-header">
+  <h2>Key References</h2>
+  <p>Papers and resources that inspired this simulator.</p>
+</div>
+<div class="grid-2">
+  <div class="card">
+    <h3>📄 SGD as Free Energy Minimization (2025)</h3>
+    <p>Shows SGD implicitly minimizes F = U − TS, providing a thermodynamic framework for understanding generalization.</p>
+  </div>
+  <div class="card">
+    <h3>📄 Stochastic Thermodynamics of Associative Memory (2026)</h3>
+    <p>Studies entropy production in Dense Associative Memory networks unifying Hopfield nets, transformers, and diffusion models.</p>
+  </div>
+  <div class="card">
+    <h3>📄 Thermodynamic Computing: From Zero to One (Extropic)</h3>
+    <p>Foundational paper on building AI hardware that harnesses thermal noise as a computational resource.</p>
+  </div>
+  <div class="card">
+    <h3>📄 Thermodynamic Bounds on Energy in DNNs (2025)</h3>
+    <p>Establishes fundamental lower bounds on energy required to train neural networks based on Landauer's principle.</p>
+  </div>
+</div>
+</section>
+
+<footer>
+  <p>
+    <strong>ThermoTrainLab</strong> — Built by <a href="https://github.com/middesurya">Surya Midde</a> &bull; 
+    Daily Webapp #18 &bull; June 1, 2026<br>
+    Inspired by Bay Area thermodynamic computing revolution (Extropic, Normal Computing) and recent papers on 
+    the physics of neural network training.
+  </p>
+</footer>
+
+<script>
+// ===============================
+// UTILITY FUNCTIONS
+// ===============================
+const $ = id => document.getElementById(id);
+const lerp = (a,b,t) => a + (b - a) * t;
+const clamp = (v,mn,mx) => Math.max(mn, Math.min(mx, v));
+const fmt = (v,d=2) => v.toFixed(d);
+
+// Scroll animations
+const observer = new IntersectionObserver(entries => {
+  entries.forEach(e => { if(e.isIntersecting) e.target.classList.add('visible') });
+}, {threshold: 0.1});
+document.querySelectorAll('.fade-in').forEach(el => observer.observe(el));
+
+// ===============================
+// SIM 1: Free Energy Landscape
+// ===============================
+(function(){
+  const c = $('canvas1'), ctx = c.getContext('2d');
+  const W = 900, H = 450;
+  let lr = 0.5, bs = 32, landscape = 'doublewell';
+  let paused = false, step = 0;
+  let particles = [];
+  let historyF = [], historyU = [], historyTS = [];
+  
+  // Loss landscapes
+  function lossAt(x, type) {
+    const nx = (x / W) * 8 - 4; // map to [-4, 4]
+    switch(type) {
+      case 'doublewell':
+        return 0.25 * Math.pow(nx, 4) - 2 * Math.pow(nx, 2) + 0.3 * nx + 5;
+      case 'rugged':
+        return 0.15 * Math.pow(nx, 4) - nx * nx + 2 * Math.sin(3 * nx) + 1.5 * Math.cos(5 * nx) + 6;
+      case 'flatbottom':
+        return 0.5 * Math.pow(Math.max(Math.abs(nx) - 1.5, 0), 2) + 0.1 * Math.sin(8 * nx) + 2;
+    }
+  }
+  
+  function gradAt(x, type) {
+    const dx = 0.5;
+    return (lossAt(x + dx, type) - lossAt(x - dx, type)) / (2 * dx);
+  }
+  
+  function initParticles() {
+    particles = [];
+    for(let i = 0; i < 50; i++) {
+      particles.push({ x: Math.random() * W, vx: 0 });
+    }
+    step = 0;
+    historyF = []; historyU = []; historyTS = [];
+  }
+  initParticles();
+  
+  function stepSim() {
+    if(paused) return;
+    const T = lr;
+    const noise = Math.sqrt(2 * T / bs);
+    
+    let sumU = 0, positions = [];
+    particles.forEach(p => {
+      const grad = gradAt(p.x, landscape);
+      p.x -= lr * grad + noise * (Math.random() - 0.5) * 20;
+      p.x = clamp(p.x, 10, W - 10);
+      sumU += lossAt(p.x, landscape);
+      positions.push(p.x);
+    });
+    
+    const U = sumU / particles.length;
+    // Estimate entropy from position spread
+    const mean = positions.reduce((a,b)=>a+b,0) / positions.length;
+    const variance = positions.reduce((a,b)=>a+(b-mean)**2,0) / positions.length;
+    const S = 0.5 * Math.log(Math.max(variance, 1)) + 0.5 * Math.log(2 * Math.PI * Math.E);
+    const TS = T * S;
+    const F = U - TS;
+    
+    historyF.push(F);
+    historyU.push(U);
+    historyTS.push(TS);
+    if(historyF.length > 300) { historyF.shift(); historyU.shift(); historyTS.shift(); }
+    
+    $('m1-F').textContent = fmt(F);
+    $('m1-U').textContent = fmt(U);
+    $('m1-TS').textContent = fmt(-TS);
+    $('m1-step').textContent = ++step;
+  }
+  
+  function draw() {
+    ctx.fillStyle = '#0a0a0f';
+    ctx.fillRect(0, 0, W, H);
+    
+    const landscapeH = H * 0.55;
+    const chartH = H * 0.35;
+    const chartY = H * 0.6;
+    
+    // Draw loss landscape
+    ctx.beginPath();
+    for(let x = 0; x < W; x++) {
+      const loss = lossAt(x, landscape);
+      const y = landscapeH - loss * (landscapeH / 15);
+      if(x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = '#4a90d9';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    
+    // Fill under curve
+    ctx.lineTo(W, landscapeH);
+    ctx.lineTo(0, landscapeH);
+    ctx.closePath();
+    const grad = ctx.createLinearGradient(0, 0, 0, landscapeH);
+    grad.addColorStop(0, 'rgba(74,144,217,0.15)');
+    grad.addColorStop(1, 'rgba(74,144,217,0.02)');
+    ctx.fillStyle = grad;
+    ctx.fill();
+    
+    // Draw particles
+    particles.forEach(p => {
+      const loss = lossAt(p.x, landscape);
+      const y = landscapeH - loss * (landscapeH / 15);
+      ctx.beginPath();
+      ctx.arc(p.x, y - 4, 3, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,107,53,0.8)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(p.x, y - 4, 6, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,107,53,0.15)';
+      ctx.fill();
+    });
+    
+    // Draw history charts
+    ctx.strokeStyle = '#333';
+    ctx.lineWidth = 0.5;
+    ctx.beginPath();
+    ctx.moveTo(0, chartY);
+    ctx.lineTo(W, chartY);
+    ctx.stroke();
+    
+    const drawChart = (data, color, yOff) => {
+      if(data.length < 2) return;
+      const min = Math.min(...data) - 1;
+      const max = Math.max(...data) + 1;
+      const range = max - min || 1;
+      ctx.beginPath();
+      data.forEach((v, i) => {
+        const x = (i / 300) * W;
+        const y = chartY + yOff + chartH * 0.3 - ((v - min) / range) * chartH * 0.25;
+        if(i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    };
+    
+    drawChart(historyF, '#ff6b35', 0);
+    drawChart(historyU, '#4a90d9', 0);
+    drawChart(historyTS, '#22c55e', 0);
+    
+    // Labels
+    ctx.font = '11px system-ui';
+    ctx.fillStyle = '#ff6b35'; ctx.fillText('F (Free Energy)', 10, chartY + 15);
+    ctx.fillStyle = '#4a90d9'; ctx.fillText('U (Loss)', 150, chartY + 15);
+    ctx.fillStyle = '#22c55e'; ctx.fillText('−TS (Entropy)', 250, chartY + 15);
+    
+    // Temperature indicator
+    ctx.fillStyle = 'rgba(255,107,53,0.1)';
+    ctx.fillRect(W - 80, 10, 70, 30);
+    ctx.fillStyle = '#ff6b35';
+    ctx.font = 'bold 12px monospace';
+    ctx.fillText(`T=${fmt(lr)}`, W - 72, 30);
+  }
+  
+  $('lr1').oninput = e => { lr = +e.target.value; $('lr1-val').textContent = `T = ${fmt(lr)}`; };
+  $('bs1').oninput = e => { bs = +e.target.value; $('bs1-val').textContent = `B = ${bs}`; };
+  $('landscape1').onchange = e => { landscape = e.target.value; initParticles(); };
+  $('reset1').onclick = initParticles;
+  $('pause1').onclick = () => { paused = !paused; $('pause1').textContent = paused ? 'Play' : 'Pause'; };
+  
+  function loop1() {
+    stepSim();
+    draw();
+    requestAnimationFrame(loop1);
+  }
+  loop1();
+})();
+
+// ===============================
+// SIM 2: Entropy Production
+// ===============================
+(function(){
+  const c = $('canvas2'), ctx = c.getContext('2d');
+  const W = 900, H = 400;
+  let speed = 1, diss = 0.3;
+  let t = 0, Stot = 0, Ssys = 0, Senv = 0, work = 0, heat = 0;
+  let histStot = [], histSsys = [], histSenv = [], histWork = [];
+  let theta = Math.random() * 6 - 3; // parameter position
+  
+  function step2() {
+    t += 0.016 * speed;
+    const loss = 0.5 * theta * theta + 0.5 * Math.sin(3 * theta);
+    const grad = theta + 1.5 * Math.cos(3 * theta);
+    const noise = Math.sqrt(2 * diss) * (Math.random() - 0.5);
+    const dtheta = -0.1 * grad + noise;
+    
+    const dW = -grad * dtheta;
+    const dQ = diss * dtheta * dtheta;
+    
+    work += Math.abs(dW) * speed;
+    heat += dQ * speed;
+    
+    const dSsys = -dW / (1 + t * 0.1);
+    const dSenv = dQ / Math.max(0.5, 1 - t * 0.01);
+    
+    Ssys += dSsys * speed * 0.1;
+    Senv += Math.abs(dSenv) * speed * 0.1;
+    Stot = Math.abs(Ssys) + Senv;
+    
+    theta += dtheta * 0.1;
+    theta = clamp(theta, -4, 4);
+    
+    histStot.push(Stot);
+    histSsys.push(Ssys);
+    histSenv.push(Senv);
+    histWork.push(work);
+    if(histStot.length > 400) { histStot.shift(); histSsys.shift(); histSenv.shift(); histWork.shift(); }
+    
+    $('m2-Stot').textContent = fmt(Stot);
+    $('m2-Ssys').textContent = fmt(Ssys);
+    $('m2-Senv').textContent = fmt(Senv);
+    $('m2-work').textContent = fmt(work);
+    $('m2-heat').textContent = fmt(heat);
+  }
+  
+  function draw2() {
+    ctx.fillStyle = '#0a0a0f';
+    ctx.fillRect(0, 0, W, H);
+    
+    // Draw entropy production waterfall
+    const drawTS = (data, color, alpha) => {
+      if(data.length < 2) return;
+      const max = Math.max(...data, 0.1);
+      ctx.beginPath();
+      data.forEach((v, i) => {
+        const x = (i / 400) * W;
+        const y = H * 0.85 - (v / max) * H * 0.7;
+        if(i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      
+      // Fill area
+      ctx.lineTo((data.length / 400) * W, H * 0.85);
+      ctx.lineTo(0, H * 0.85);
+      ctx.closePath();
+      ctx.fillStyle = color.replace(')', `,${alpha})`).replace('rgb', 'rgba');
+      ctx.fill();
+    };
+    
+    drawTS(histStot, 'rgb(255,107,53)', 0.15);
+    drawTS(histSenv, 'rgb(239,68,68)', 0.1);
+    drawTS(histSsys, 'rgb(74,144,217)', 0.1);
+    
+    // Jarzynski bar
+    const jarzynski = Math.exp(-work / Math.max(Stot, 0.01));
+    const barW = clamp(jarzynski * W * 0.5, 0, W * 0.5);
+    ctx.fillStyle = 'rgba(34,197,94,0.3)';
+    ctx.fillRect(W * 0.5 - barW/2, H * 0.9, barW, 15);
+    ctx.strokeStyle = '#22c55e';
+    ctx.strokeRect(W * 0.5 - barW/2, H * 0.9, barW, 15);
+    
+    // Labels
+    ctx.font = '11px system-ui';
+    ctx.fillStyle = '#ff6b35'; ctx.fillText('Σ_prod (total)', 10, 20);
+    ctx.fillStyle = '#ef4444'; ctx.fillText('ΔS_env', 140, 20);
+    ctx.fillStyle = '#4a90d9'; ctx.fillText('ΔS_sys', 230, 20);
+    ctx.fillStyle = '#22c55e'; ctx.fillText(`Jarzynski: ⟨e^{-W/kT}⟩ = ${fmt(jarzynski, 4)}`, W * 0.35, H * 0.88);
+    
+    // Zero line
+    ctx.strokeStyle = '#333';
+    ctx.lineWidth = 0.5;
+    ctx.setLineDash([4,4]);
+    ctx.beginPath();
+    ctx.moveTo(0, H * 0.85);
+    ctx.lineTo(W, H * 0.85);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  
+  function reset2() {
+    t = 0; Stot = 0; Ssys = 0; Senv = 0; work = 0; heat = 0;
+    theta = Math.random() * 6 - 3;
+    histStot = []; histSsys = []; histSenv = []; histWork = [];
+  }
+  
+  $('speed2').oninput = e => { speed = +e.target.value; $('speed2-val').textContent = `${fmt(speed,1)}×`; };
+  $('diss2').oninput = e => { diss = +e.target.value; $('diss2-val').textContent = `γ = ${fmt(diss)}`; };
+  $('reset2').onclick = reset2;
+  
+  function loop2() { step2(); draw2(); requestAnimationFrame(loop2); }
+  loop2();
+})();
+
+// ===============================
+// SIM 3: Landauer's Bound
+// ===============================
+(function(){
+  const c = $('canvas3'), ctx = c.getContext('2d');
+  const W = 900, H = 400;
+  const kT = 4.11e-21; // k_B * 300K
+  const ln2 = Math.LN2;
+  const landauer = kT * ln2; // ~2.87e-21 J per bit
+  
+  let depth = 8, params = 1000, bits = 16;
+  let animPhase = 0;
+  
+  function update3() {
+    const totalBits = depth * params * bits;
+    const Emin = totalBits * landauer; // Joules per update
+    const Emin_nJ = Emin * 1e9;
+    
+    // Actual GPU: ~1e-12 J per FLOP, need ~3 FLOPs per bit update
+    const Eactual = totalBits * 3e-12;
+    const Eactual_uJ = Eactual * 1e6;
+    
+    const ratio = Eactual / Emin;
+    
+    $('m3-Emin').textContent = Emin_nJ.toExponential(2);
+    $('m3-Eactual').textContent = fmt(Eactual_uJ, 4);
+    $('m3-ratio').textContent = ratio.toExponential(1);
+    $('m3-bits').textContent = totalBits.toLocaleString();
+    
+    return { depth, params, bits, totalBits, Emin, Eactual, ratio };
+  }
+  
+  function draw3() {
+    const data = update3();
+    animPhase += 0.02;
+    
+    ctx.fillStyle = '#0a0a0f';
+    ctx.fillRect(0, 0, W, H);
+    
+    const layerW = (W - 100) / data.depth;
+    const maxBarH = H * 0.6;
+    
+    for(let i = 0; i < data.depth; i++) {
+      const x = 50 + i * layerW;
+      
+      // Landauer minimum bar (tiny)
+      const landauerH = 3;
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(x + 5, H * 0.75 - landauerH, layerW - 10, landauerH);
+      
+      // Actual energy bar (animated)
+      const phase = Math.sin(animPhase + i * 0.5) * 0.1 + 1;
+      const actualH = Math.min(maxBarH, 20 + Math.log10(data.ratio) * 8) * phase;
+      const gradient = ctx.createLinearGradient(x, H * 0.75 - actualH, x, H * 0.75);
+      gradient.addColorStop(0, 'rgba(255,107,53,0.8)');
+      gradient.addColorStop(1, 'rgba(255,107,53,0.2)');
+      ctx.fillStyle = gradient;
+      ctx.fillRect(x + 5, H * 0.75 - actualH, layerW - 10, actualH);
+      
+      // Layer label
+      ctx.font = '10px monospace';
+      ctx.fillStyle = '#707088';
+      ctx.textAlign = 'center';
+      ctx.fillText(`L${i+1}`, x + layerW/2, H * 0.82);
+      
+      // Heat dissipation particles
+      const nHeat = Math.floor(3 + Math.random() * 3);
+      for(let j = 0; j < nHeat; j++) {
+        const hx = x + Math.random() * (layerW - 10) + 5;
+        const hy = H * 0.75 - actualH - Math.random() * 20;
+        const hr = 1 + Math.random() * 2;
+        ctx.beginPath();
+        ctx.arc(hx, hy, hr, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255,${150 + Math.random()*100|0},50,${0.3 + Math.random() * 0.3})`;
+        ctx.fill();
+      }
+    }
+    
+    // Legend
+    ctx.textAlign = 'left';
+    ctx.font = '11px system-ui';
+    ctx.fillStyle = '#ff6b35';
+    ctx.fillRect(15, 15, 12, 12);
+    ctx.fillStyle = '#e8e8f0';
+    ctx.fillText('Actual GPU Energy', 32, 25);
+    
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(15, 35, 12, 12);
+    ctx.fillStyle = '#e8e8f0';
+    ctx.fillText('Landauer Minimum', 32, 45);
+    
+    // Ratio callout
+    ctx.font = 'bold 16px monospace';
+    ctx.fillStyle = '#ff6b35';
+    ctx.textAlign = 'right';
+    ctx.fillText(`${data.ratio.toExponential(1)}× above limit`, W - 20, 30);
+    ctx.font = '11px system-ui';
+    ctx.fillStyle = '#707088';
+    ctx.fillText('Room for thermodynamic computing', W - 20, 48);
+    ctx.textAlign = 'left';
+  }
+  
+  $('depth3').oninput = e => { depth = +e.target.value; $('depth3-val').textContent = `${depth} layers`; };
+  $('params3').oninput = e => { params = +e.target.value; $('params3-val').textContent = params.toLocaleString(); };
+  $('bits3').oninput = e => { bits = +e.target.value; $('bits3-val').textContent = `${bits}-bit`; };
+  $('reset3').onclick = () => { animPhase = 0; };
+  
+  function loop3() { draw3(); requestAnimationFrame(loop3); }
+  loop3();
+})();
+
+// ===============================
+// SIM 4: Boltzmann / Ising Model
+// ===============================
+(function(){
+  const c = $('canvas4'), ctx = c.getContext('2d');
+  const W = 900, H = 450;
+  let N = 16, T = 2, J = 1;
+  let spins, paused4 = false, totalFlips = 0, accepted = 0, attempted = 0;
+  let energyHist = [], magHist = [];
+  
+  function initSpins() {
+    spins = [];
+    for(let i = 0; i < N; i++) {
+      spins[i] = [];
+      for(let j = 0; j < N; j++) {
+        spins[i][j] = Math.random() < 0.5 ? 1 : -1;
+      }
+    }
+    totalFlips = 0; accepted = 0; attempted = 0;
+    energyHist = []; magHist = [];
+  }
+  initSpins();
+  
+  function energy() {
+    let E = 0;
+    for(let i = 0; i < N; i++) for(let j = 0; j < N; j++) {
+      E -= J * spins[i][j] * (spins[(i+1)%N][j] + spins[i][(j+1)%N]);
+    }
+    return E;
+  }
+  
+  function magnetization() {
+    let M = 0;
+    for(let i = 0; i < N; i++) for(let j = 0; j < N; j++) M += spins[i][j];
+    return M / (N * N);
+  }
+  
+  function mcStep() {
+    if(paused4) return;
+    const sweeps = N * N;
+    let acc = 0;
+    for(let s = 0; s < sweeps; s++) {
+      const i = Math.random() * N | 0;
+      const j = Math.random() * N | 0;
+      const dE = 2 * J * spins[i][j] * (
+        spins[(i+1)%N][j] + spins[(i-1+N)%N][j] +
+        spins[i][(j+1)%N] + spins[i][(j-1+N)%N]
+      );
+      attempted++;
+      if(dE <= 0 || Math.random() < Math.exp(-dE / T)) {
+        spins[i][j] *= -1;
+        totalFlips++;
+        acc++;
+        accepted++;
+      }
+    }
+    
+    const E = energy() / (N * N);
+    const M = magnetization();
+    energyHist.push(E);
+    magHist.push(Math.abs(M));
+    if(energyHist.length > 200) { energyHist.shift(); magHist.shift(); }
+    
+    $('m4-E').textContent = fmt(E);
+    $('m4-M').textContent = fmt(M);
+    $('m4-accept').textContent = attempted > 0 ? (100 * accepted / attempted).toFixed(0) + '%' : '0%';
+    $('m4-flips').textContent = totalFlips.toLocaleString();
+  }
+  
+  function draw4() {
+    ctx.fillStyle = '#0a0a0f';
+    ctx.fillRect(0, 0, W, H);
+    
+    // Draw spin grid
+    const gridSize = Math.min(H - 40, W * 0.45);
+    const cellSize = gridSize / N;
+    const gx = 20, gy = (H - gridSize) / 2;
+    
+    for(let i = 0; i < N; i++) for(let j = 0; j < N; j++) {
+      const x = gx + j * cellSize;
+      const y = gy + i * cellSize;
+      
+      if(spins[i] && spins[i][j] === 1) {
+        const bright = 0.6 + 0.4 * Math.sin(Date.now() * 0.001 + i * 0.3 + j * 0.3);
+        ctx.fillStyle = `rgba(255,107,53,${bright})`;
+      } else {
+        ctx.fillStyle = 'rgba(74,144,217,0.4)';
+      }
+      ctx.fillRect(x + 0.5, y + 0.5, cellSize - 1, cellSize - 1);
+    }
+    
+    // Critical temperature line marker
+    const Tc = 2.269 * J;
+    ctx.font = '11px system-ui';
+    ctx.fillStyle = '#eab308';
+    ctx.fillText(`T_c ≈ ${fmt(Tc)} (Phase Transition)`, gx, gy - 8);
+    if(T < Tc) {
+      ctx.fillStyle = '#22c55e';
+      ctx.fillText('⬤ ORDERED (T < T_c)', gx + 250, gy - 8);
+    } else {
+      ctx.fillStyle = '#ef4444';
+      ctx.fillText('⬤ DISORDERED (T > T_c)', gx + 250, gy - 8);
+    }
+    
+    // Energy/Magnetization history charts
+    const chartX = gx + gridSize + 30;
+    const chartW = W - chartX - 20;
+    const chartH2 = (H - 60) / 2;
+    
+    // Energy chart
+    const drawHist = (data, x0, y0, w, h, color, label) => {
+      if(data.length < 2) return;
+      const min = Math.min(...data);
+      const max = Math.max(...data);
+      const range = max - min || 1;
+      
+      ctx.strokeStyle = '#222235';
+      ctx.lineWidth = 0.5;
+      ctx.strokeRect(x0, y0, w, h);
+      
+      ctx.beginPath();
+      data.forEach((v, i) => {
+        const px = x0 + (i / 200) * w;
+        const py = y0 + h - ((v - min) / range) * h * 0.9 - h * 0.05;
+        if(i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      });
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      
+      ctx.font = '10px system-ui';
+      ctx.fillStyle = color;
+      ctx.fillText(label, x0 + 5, y0 + 14);
+    };
+    
+    drawHist(energyHist, chartX, 20, chartW, chartH2, '#4a90d9', 'Energy per spin');
+    drawHist(magHist, chartX, 30 + chartH2, chartW, chartH2, '#ff6b35', '|Magnetization|');
+  }
+  
+  $('temp4').oninput = e => { T = +e.target.value; $('temp4-val').textContent = `T = ${fmt(T,1)}`; };
+  $('grid4').oninput = e => { N = +e.target.value; $('grid4-val').textContent = `${N} × ${N}`; initSpins(); };
+  $('coupling4').oninput = e => { J = +e.target.value; $('coupling4-val').textContent = `J = ${fmt(J,1)}`; };
+  $('reset4').onclick = initSpins;
+  $('pause4').onclick = () => { paused4 = !paused4; $('pause4').textContent = paused4 ? 'Play' : 'Pause'; };
+  
+  function loop4() { mcStep(); draw4(); requestAnimationFrame(loop4); }
+  loop4();
+})();
+
+// ===============================
+// SIM 5: Thermo vs Digital Energy
+// ===============================
+(function(){
+  const c = $('canvas5'), ctx = c.getContext('2d');
+  const W = 900, H = 450;
+  const kT = 4.11e-21;
+  const ln2 = Math.LN2;
+  
+  let modelExp = 9, gpuEff = 10, tsuEff = 2;
+  
+  function draw5() {
+    ctx.fillStyle = '#0a0a0f';
+    ctx.fillRect(0, 0, W, H);
+    
+    const params = Math.pow(10, modelExp);
+    const bitsPerParam = 16;
+    const opsPerInference = params * 2; // ~2 ops per param for inference
+    
+    const landauerPerOp = kT * ln2;
+    const landauerTotal = opsPerInference * landauerPerOp;
+    
+    const gpuEnergy = landauerTotal * Math.pow(10, gpuEff);
+    const tsuEnergy = landauerTotal * Math.pow(10, tsuEff);
+    const saving = gpuEnergy / tsuEnergy;
+    
+    // Convert to watts (assume 1000 inferences/sec)
+    const gpuWatts = gpuEnergy * 1000;
+    const tsuWatts = tsuEnergy * 1000;
+    const landauerWatts = landauerTotal * 1000;
+    
+    $('m5-gpu').textContent = gpuWatts > 1 ? fmt(gpuWatts,1) : gpuWatts.toExponential(2);
+    $('m5-tsu').textContent = tsuWatts > 0.001 ? fmt(tsuWatts, 4) : tsuWatts.toExponential(2);
+    $('m5-saving').textContent = fmt(saving, 0) + '×';
+    $('m5-landauer').textContent = (landauerWatts * 1e9).toExponential(2);
+    
+    // Bar chart comparison
+    const barArea = { x: 60, y: 50, w: W - 120, h: H - 120 };
+    const logScale = v => Math.log10(Math.max(v, 1e-30));
+    
+    const values = [
+      { label: 'GPU (Current)', energy: gpuWatts, color: '#ef4444' },
+      { label: 'TSU (Thermodynamic)', energy: tsuWatts, color: '#22c55e' },
+      { label: 'Landauer Limit', energy: landauerWatts, color: '#4a90d9' }
+    ];
+    
+    const logMax = logScale(gpuWatts) + 2;
+    const logMin = logScale(landauerWatts) - 2;
+    const logRange = logMax - logMin;
+    
+    const barW = barArea.w / 5;
+    
+    values.forEach((v, i) => {
+      const x = barArea.x + (i + 1) * barArea.w / 4 - barW / 2;
+      const logVal = logScale(v.energy);
+      const barH = ((logVal - logMin) / logRange) * barArea.h;
+      const y = barArea.y + barArea.h - barH;
+      
+      const grad = ctx.createLinearGradient(x, y, x, barArea.y + barArea.h);
+      grad.addColorStop(0, v.color);
+      grad.addColorStop(1, v.color.replace(')', ',0.2)').replace('rgb', 'rgba'));
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, y, barW, barH);
+      
+      ctx.strokeStyle = v.color;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x, y, barW, barH);
+      
+      // Value label
+      ctx.font = 'bold 12px monospace';
+      ctx.fillStyle = v.color;
+      ctx.textAlign = 'center';
+      const displayVal = v.energy > 0.01 ? fmt(v.energy, 2) + ' W' : v.energy.toExponential(1) + ' W';
+      ctx.fillText(displayVal, x + barW/2, y - 8);
+      
+      // Name label
+      ctx.font = '11px system-ui';
+      ctx.fillStyle = '#a0a0b8';
+      ctx.fillText(v.label, x + barW/2, barArea.y + barArea.h + 20);
+    });
+    
+    // Saving arrow
+    const arrowX = barArea.x + barArea.w / 4;
+    const arrowX2 = barArea.x + barArea.w / 2;
+    ctx.strokeStyle = '#eab308';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(arrowX + barW/2 + 10, barArea.y + 20);
+    ctx.lineTo(arrowX2 - barW/2 - 10, barArea.y + 20);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    
+    ctx.font = 'bold 14px monospace';
+    ctx.fillStyle = '#eab308';
+    ctx.textAlign = 'center';
+    ctx.fillText(`${fmt(saving, 0)}× savings`, (arrowX + arrowX2) / 2 + barW/4, barArea.y + 15);
+    
+    // Model size label
+    ctx.font = '12px system-ui';
+    ctx.fillStyle = '#707088';
+    ctx.textAlign = 'left';
+    const sizeStr = modelExp >= 12 ? `${(params/1e12).toFixed(0)}T` : modelExp >= 9 ? `${(params/1e9).toFixed(0)}B` : modelExp >= 6 ? `${(params/1e6).toFixed(0)}M` : `${params.toFixed(0)}`;
+    ctx.fillText(`Model: ${sizeStr} params @ 1000 inf/sec`, 20, 25);
+    
+    // Log scale axis
+    ctx.textAlign = 'right';
+    ctx.font = '9px monospace';
+    ctx.fillStyle = '#555';
+    for(let lg = Math.ceil(logMin); lg <= Math.floor(logMax); lg += 2) {
+      const y = barArea.y + barArea.h - ((lg - logMin) / logRange) * barArea.h;
+      ctx.fillText(`10^${lg} W`, barArea.x - 8, y + 3);
+      ctx.strokeStyle = '#1a1a28';
+      ctx.lineWidth = 0.5;
+      ctx.beginPath();
+      ctx.moveTo(barArea.x, y);
+      ctx.lineTo(barArea.x + barArea.w, y);
+      ctx.stroke();
+    }
+    ctx.textAlign = 'left';
+  }
+  
+  $('size5').oninput = e => {
+    modelExp = +e.target.value;
+    const p = Math.pow(10, modelExp);
+    const sizeStr = modelExp >= 12 ? `10^${modelExp.toFixed(0)} (${(p/1e12).toFixed(0)}T)` :
+                    modelExp >= 9 ? `10^${modelExp.toFixed(0)} (${(p/1e9).toFixed(0)}B)` :
+                    modelExp >= 6 ? `10^${modelExp.toFixed(0)} (${(p/1e6).toFixed(0)}M)` :
+                    `10^${modelExp.toFixed(0)}`;
+    $('size5-val').textContent = sizeStr;
+  };
+  $('gpueff5').oninput = e => { gpuEff = +e.target.value; $('gpueff5-val').textContent = `${gpuEff}× from Landauer`; };
+  $('tsueff5').oninput = e => { tsuEff = +e.target.value; $('tsueff5-val').textContent = `${fmt(tsuEff,1)}× from Landauer`; };
+  
+  function loop5() { draw5(); requestAnimationFrame(loop5); }
+  loop5();
+})();
+</script>
+</body>
+</html>
